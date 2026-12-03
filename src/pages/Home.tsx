@@ -1,37 +1,156 @@
-import { useState, useRef } from 'react'
-import { Screen } from '../types'
-import SplashScreen from '../components/SplashScreen'
-import BiometricOverlay from '../components/BiometricOverlay'
-import HomeScreen from '../components/HomeScreen'
-import CredentialsScreen from '../components/CredentialsScreen'
-import WebviewScreen from '../components/WebviewScreen'
-import BlockedOverlay from '../components/BlockedOverlay'
+import { useCallback, useEffect, useState } from 'react'
+import { AccountCredentials, AppView } from '../types'
+import {
+  clearSavedAccount,
+  isNativeAndroid,
+  loadSavedAccount,
+  saveAccount,
+} from '../services/findMyNative'
+import WelcomeScreen from '../components/WelcomeScreen'
+import FindMyView from '../components/FindMyView'
 
 export default function Home() {
-  const [screen, setScreen] = useState<Screen>('splash')
-  const [sessionStart, setSessionStart] = useState<Date|null>(null)
-  const credentialsRef = useRef<{email:string;password:string}>({email:'',password:''})
+  const [view, setView] = useState<AppView>('welcome')
+  const [account, setAccount] = useState<AccountCredentials>({
+    email: '',
+    password: '',
+    autoLaunch: false,
+    hasSaved: false,
+  })
+  const [countdown, setCountdown] = useState<number | null>(null)
+  const native = isNativeAndroid()
 
-  const goTo = (s: Screen) => {
-    if (s === 'home') setSessionStart(new Date())
-    if (s === 'splash') setSessionStart(null)
-    setScreen(s)
-  }
+  useEffect(() => {
+    let mounted = true
+    loadSavedAccount().then((loaded) => {
+      if (!mounted) return
+      setAccount(loaded)
+      if (loaded.hasSaved && loaded.autoLaunch) {
+        setCountdown(2)
+      }
+    })
+    return () => {
+      mounted = false
+    }
+  }, [])
 
-  const handleCredentials = (email: string, password: string) => {
-    credentialsRef.current = { email, password }
-    goTo('webview')
+  useEffect(() => {
+    if (countdown === null || view !== 'welcome') return
+    if (countdown <= 0) {
+      setCountdown(null)
+      setView('webview')
+      return
+    }
+    const timer = setTimeout(() => {
+      setCountdown((prev) => (prev === null ? null : prev - 1))
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [countdown, view])
+
+  const handleLaunch = useCallback(
+    async ({
+      email,
+      password,
+      remember,
+      autoLaunch,
+    }: {
+      email: string
+      password: string
+      remember: boolean
+      autoLaunch: boolean
+    }) => {
+      setCountdown(null)
+      if (remember && email) {
+        await saveAccount(email, password, autoLaunch)
+        setAccount({ email, password, autoLaunch, hasSaved: true })
+      } else {
+        await clearSavedAccount()
+        setAccount({ email, password, autoLaunch: false, hasSaved: false })
+      }
+      setView('webview')
+    },
+    [],
+  )
+
+  const handleClearSaved = useCallback(async () => {
+    setCountdown(null)
+    await clearSavedAccount()
+    setAccount({ email: '', password: '', autoLaunch: false, hasSaved: false })
+  }, [])
+
+  const handleBackToWelcome = useCallback(() => {
+    setCountdown(null)
+    setView('welcome')
+  }, [])
+
+  // On native Android fill the full device screen; on desktop web display inside a sleek mobile frame
+  if (native) {
+    return (
+      <div style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden' }}>
+        {view === 'welcome' ? (
+          <WelcomeScreen
+            initialEmail={account.email}
+            initialPassword={account.password}
+            initialAutoLaunch={account.autoLaunch}
+            hasSaved={account.hasSaved}
+            autoLaunchCountdown={countdown}
+            onCancelAutoLaunch={() => setCountdown(null)}
+            onLaunch={handleLaunch}
+            onClearSaved={handleClearSaved}
+          />
+        ) : (
+          <FindMyView
+            email={account.email}
+            password={account.password}
+            onBackToWelcome={handleBackToWelcome}
+          />
+        )}
+      </div>
+    )
   }
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: 'var(--bg-950)' }}>
-      <div style={{ position: 'relative', width: 390, height: 844, borderRadius: 54, background: '#111218', border: '1.5px solid rgba(255,255,255,0.12)', boxShadow: '0 40px 80px rgba(0,0,0,0.8)', overflow: 'hidden' }}>
-        <SplashScreen active={screen === 'splash'} onOpen={() => goTo('biometric')} />
-        <BiometricOverlay active={screen === 'biometric'} onSuccess={() => goTo('home')} onCancel={() => goTo('splash')} />
-        <HomeScreen active={screen === 'home'} sessionStart={sessionStart} onLock={() => goTo('splash')} onOpenFindMy={() => goTo('credentials')} onTestBlocked={() => goTo('blocked')} />
-        <CredentialsScreen active={screen === 'credentials'} onContinue={handleCredentials} onSkip={() => goTo('webview')} onBack={() => goTo('home')} />
-        <WebviewScreen active={screen === 'webview'} credentials={credentialsRef.current} onBack={() => goTo('home')} onLock={() => goTo('splash')} />
-        <BlockedOverlay active={screen === 'blocked'} onHome={() => goTo('home')} onBack={() => goTo('webview')} />
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: '100vh',
+        background: 'var(--bg-950)',
+        padding: 16,
+      }}
+    >
+      <div
+        style={{
+          position: 'relative',
+          width: 390,
+          height: 820,
+          maxHeight: 'calc(100vh - 32px)',
+          borderRadius: 50,
+          background: '#0b1120',
+          border: '1.5px solid rgba(255, 255, 255, 0.12)',
+          boxShadow: '0 40px 80px rgba(0, 0, 0, 0.78)',
+          overflow: 'hidden',
+        }}
+      >
+        {view === 'welcome' ? (
+          <WelcomeScreen
+            initialEmail={account.email}
+            initialPassword={account.password}
+            initialAutoLaunch={account.autoLaunch}
+            hasSaved={account.hasSaved}
+            autoLaunchCountdown={countdown}
+            onCancelAutoLaunch={() => setCountdown(null)}
+            onLaunch={handleLaunch}
+            onClearSaved={handleClearSaved}
+          />
+        ) : (
+          <FindMyView
+            email={account.email}
+            password={account.password}
+            onBackToWelcome={handleBackToWelcome}
+          />
+        )}
       </div>
     </div>
   )
