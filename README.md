@@ -1,24 +1,17 @@
 # Find My Apple
 
-A secure wrapper around Apple's Find My service with biometric authentication, built with React + TypeScript + Capacitor for Android APK deployment.
+A fast, streamlined Android launcher for Apple's **iCloud Find My** (`https://www.icloud.com/find`), built with React + TypeScript + Capacitor 6.
 
 ## Features
-- Face ID / Touch ID biometric authentication
-- Secure navigation guard (blocks non-Apple domains)
-- Interactive device map with live status
-- Battery levels, coordinates, device actions
-- Automated APK build via GitHub Actions
-
-## Stack
-- React 18 + TypeScript
-- Vite
-- Capacitor 6 (Android)
-- Wouter (routing)
-- GitHub Actions (CI/CD)
-
-## Build APK
-Every push to `main` triggers an automated APK build.
-Download the latest APK from the [Releases](https://github.com/spacecityx/find-my-apple/releases) page.
+- **Streamlined Welcome Skin**: Clean single-screen prompt to save your Apple ID & password and jump straight into Find My (no unnecessary fake biometric screens).
+- **Encrypted Local Storage**: Saves credentials on-device using Android Keystore AES-256-GCM encryption (never transmitted to any third-party server).
+- **Optional Auto-Launch**: Automatically opens `icloud.com/find` on app startup with a quick cancel/edit option.
+- **Native In-App Android WebView (`findmy-webview` plugin)**:
+  - Opens `https://www.icloud.com/find` directly inside the app (no iframe blocking).
+  - Persistent cookies keep your Apple 2FA trusted-browser session across launches.
+  - Automatic JS credential auto-fill plus a collapsible **Fill Apple ID / Fill Password** bottom toolbar with native Android input injection (works even inside Apple's cross-origin `idmsa.apple.com` sign-in frame).
+  - Apple-only domain guard blocks external links.
+- **Automated APK Builds**: GitHub Actions builds and publishes the debug APK automatically.
 
 ## Development
 ```bash
@@ -26,12 +19,16 @@ npm install
 npm run dev
 ```
 
-## Manual APK Build
+## Build
 ```bash
 npm run build
 npx cap sync android
-cd android && ./gradlew assembleDebug
 ```
 
-## License
-MIT — free to use, fork, and distribute.
+## Manual APK Build
+```bash
+npm run build
+npx cap add android || true
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```
